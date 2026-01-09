@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>POSM Deployment Tracker — Analytics Dashboard </title>
+
+  <!-- Leaflet (Map) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+  <!-- MarkerCluster -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
+
+  <style>
+    :root{
+      --bg0:#070A1A; --bg1:#0B1030;
+      --card:#0F1A45; --card2:#111F55;
+      --text:#EAF0FF; --muted:#A9B4DA; --line:rgba(255,255,255,.10);
+
+      --g1:#7C3AED; /* purple */
+      --g2:#22C55E; /* green */
+      --g3:#06B6D4; /* cyan */
+      --g4:#F97316; /* orange */
+      --g5:#E11D48; /* rose */
+      --g6:#FBBF24; /* amber */
+
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+      --radius: 18px;
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      color:var(--text);
+      background:
+        radial-gradient(1200px 600px at 10% 10%, rgba(124,58,237,.35), transparent 60%),
+        radial-gradient(1200px 600px at 90% 20%, rgba(34,197,94,.25), transparent 55%),
+        radial-gradient(900px 520px at 60% 100%, rgba(6,182,212,.22), transparent 55%),
+        linear-gradient(180deg, var(--bg0), var(--bg1));
+      overflow-x:hidden;
+    }
+
+    a{color: #B9E6FF; text-decoration: none}
+    a:hover{text-decoration: underline}
+
+    .topbar{
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(14px);
+      background: rgba(7,10,26,.45);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar-inner{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding: 14px 18px;
+      gap: 14px;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+    .brand{display:flex; align-items:center; gap:12px; min-width: 260px;}
+    .logo{
+      width: 40px; height: 40px;
+      border-radius: 14px;
+      background: conic-gradient(from 180deg, var(--g1), var(--g3), var(--g2), var(--g4), var(--g1));
+      box-shadow: 0 0 0 1px rgba(255,255,255,.10), 0 10px 20px rgba(0,0,0,.35);
+    }
+    .brand h1{font-size: 14px; margin: 0; letter-spacing:.3px; line-height:1.2;}
+    .brand .sub{font-size: 12px; color: var(--muted); margin-top: 2px;}
+
+    .actions{display:flex; align-items:center; gap: 10px; flex-wrap: wrap; justify-content: flex-end;}
+    .pill{
+      display:inline-flex; align-items:center; gap: 8px;
+      padding: 9px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(15,26,69,.65);
+      box-shadow: 0 8px 20px rgba(0,0,0,.20);
+      font-size: 12px;
+      color: var(--muted);
+      user-select:none;
+    }
+    .btn{
+      cursor:pointer;
+      display:inline-flex;
+      align-items:center;
+      gap: 8px;
+      padding: 9px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(15,26,69,.85);
+      color: var(--text);
+      font-size: 12px;
+      box-shadow: 0 10px 22px rgba(0,0,0,.25);
+      transition: transform .08s ease, border-color .12s ease, background .12s ease;
+    }
+    .btn:hover{transform: translateY(-1px); border-color: rgba(255,255,255,.18);}
+    .btn.primary{
+      border-color: rgba(34,197,94,.35);
+      background: linear-gradient(90deg, rgba(34,197,94,.35), rgba(6,182,212,.25));
+    }
+    .btn.warn{
+      border-color: rgba(249,115,22,.35);
+      background: linear-gradient(90deg, rgba(249,115,22,.35), rgba(124,58,237,.18));
+    }
+
+    .wrap{max-width: 1600px; margin: 0 auto; padding: 18px;}
+    .grid{display:grid; grid-template-columns: 380px 1fr; gap: 16px; align-items: start;}
+    @media (max-width: 1100px){ .grid{grid-template-columns: 1fr} .brand{min-width: unset} }
+    
+    .table-grid{
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr;
+      justify-items: center;
+      padding: 0;
+      margin: 0;
+    }
+    
+    .card.card-full-width{
+      grid-column: 1 / -1;
+      width: calc(100vw - 36px);
+      margin-left: calc(-50vw + 50%);
+      margin-right: calc(-50vw + 50%);
+      padding: 0;
+    }
+    .card.card-full-width .card-body{
+      padding: 14px;
+    }
+    .card.card-full-width .card-header{
+      padding: 14px 18px 10px;
+      margin: 0;
+    }
+
+    .card{
+      background: linear-gradient(180deg, rgba(15,26,69,.82), rgba(15,26,69,.55));
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow:hidden;
+    }
+    .card-header{
+      padding: 14px 14px 10px;
+      border-bottom: 1px solid rgba(255,255,255,.08);
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap: 10px;
+    }
+    .card-title{margin:0; font-size: 13px; letter-spacing:.25px;}
+    .card-sub{margin:4px 0 0; font-size: 12px; color: var(--muted); line-height:1.3;}
+    .card-body{padding: 14px;}
+
+    .kpi-row{display:grid; grid-template-columns: repeat(4, 1fr); gap: 12px;}
+    @media (max-width: 1100px){ .kpi-row{grid-template-columns: repeat(2,1fr)} }
+    @media (max-width: 520px){ .kpi-row{grid-template-columns: 1fr} }
+
+    .kpi{
+      padding: 14px;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,.10);
+      background:
+        radial-gradient(500px 140px at 30% 0%, rgba(124,58,237,.25), transparent 60%),
+        radial-gradient(500px 140px at 90% 40%, rgba(34,197,94,.18), transparent 60%),
+        rgba(17,31,85,.35);
+      box-shadow: 0 12px 22px rgba(0,0,0,.25);
+      position: relative;
+      overflow:hidden;
+    }
+    .kpi:before{
+      content:"";
+      position:absolute;
+      inset:-40px -50px auto auto;
+      width: 140px; height: 140px;
+      background: radial-gradient(circle at 30% 30%, rgba(6,182,212,.35), transparent 60%);
+      filter: blur(2px);
+      transform: rotate(15deg);
+      opacity:.9;
+    }
+    .kpi .label{font-size: 12px; color: var(--muted); margin-bottom: 8px; display:flex; align-items:center; gap:8px;}
+    .kpi .value{font-size: 22px; font-weight: 700; letter-spacing:.3px;}
+    .kpi .delta{margin-top: 8px; font-size: 12px; color: #CFE7FF;}
+
+    .dot{width: 10px; height: 10px; border-radius: 999px; display:inline-block; box-shadow: 0 0 0 3px rgba(255,255,255,.08);}
+    .dot.p{background: var(--g1)} .dot.g{background: var(--g2)} .dot.c{background: var(--g3)}
+    .dot.o{background: var(--g4)} .dot.r{background: var(--g5)} .dot.a{background: var(--g6)}
+
+    .filters{display:flex; flex-direction:column; gap: 10px;}
+    .field{display:flex; flex-direction:column; gap: 6px;}
+    .field label{font-size: 12px; color: var(--muted);}
+    select, input[type="text"], input[type="date"]{
+      width:100%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.14);
+      background: rgba(7,10,26,.35);
+      color: var(--text);
+      outline: none;
+    }
+    select:focus, input:focus{
+      border-color: rgba(185,230,255,.45);
+      box-shadow: 0 0 0 4px rgba(6,182,212,.12);
+    }
+    .row2{display:grid; grid-template-columns: 1fr 1fr; gap: 10px;}
+    .row3{display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;}
+    @media (max-width: 520px){ .row2,.row3{grid-template-columns: 1fr} }
+
+    .main{display:flex; flex-direction:column; gap: 16px; min-width: 0;}
+    .charts{display:grid; grid-template-columns: 1fr 1fr; gap: 16px;}
+    @media (max-width: 1100px){ .charts{grid-template-columns: 1fr} }
+    .chart-wrap{height: 320px;}
+    canvas{width: 100% !important; height: 100% !important;}
+
+    #map{height: 420px; border-radius: 16px; border: 1px solid rgba(255,255,255,.12); overflow:hidden;}
+    .map-toolbar{display:flex; flex-wrap:wrap; gap: 8px; align-items:center;}
+    .toggle{
+      cursor:pointer;
+      border: 1px solid rgba(255,255,255,.14);
+      background: rgba(7,10,26,.35);
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+    .toggle.active{
+      border-color: rgba(6,182,212,.45);
+      box-shadow: 0 0 0 4px rgba(6,182,212,.12);
+    }
+
+    .table-wrap{
+      overflow-x: auto;
+      overflow-y: visible;
+      width: 100%;
+      -webkit-overflow-scrolling: touch;
+      margin: 0;
+      border-radius: 12px;
+    }
+    table{
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: auto;
+      margin: 0;
+      min-width: 1200px;
+    }
+    th, td{
+      padding: 10px 8px;
+      border-bottom: 1px solid rgba(255,255,255,.08);
+      font-size: 11px;
+      text-align:left;
+      word-break: break-word;
+      vertical-align: top;
+      overflow-wrap: break-word;
+    }
+    th{
+      color: var(--text);
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+      background: linear-gradient(90deg, rgba(124,58,237,.45), rgba(6,182,212,.35));
+      border-bottom: 2px solid rgba(6,182,212,.55);
+      backdrop-filter: blur(10px);
+      z-index: 3;
+    }
+      backdrop-filter: blur(10px);
+      z-index: 2;
+    }
+    tbody tr{
+      transition: background .08s ease;
+    }
+    tbody tr:hover{
+      background: rgba(6,182,212,.08);
+    }
+    tbody tr:active{
+      background: rgba(6,182,212,.12);
+    }
+    .table-empty{
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .table-empty strong{
+      display: block;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+    .badge{
+      display:inline-flex;
+      align-items:center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(7,10,26,.30);
+    }
+    .b-ok{border-color: rgba(34,197,94,.35);}
+    .b-warn{border-color: rgba(249,115,22,.35);}
+    .b-issue{border-color: rgba(225,29,72,.35);}
+
+    .muted{color: var(--muted);}
+    .tiny{font-size: 11px; color: var(--muted);}
+    .note{margin-top: 14px; color: var(--muted); font-size: 12px; line-height:1.5; opacity:.95;}
+    .note code{background: rgba(255,255,255,.08); padding: 2px 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,.10); color: var(--text);}
+
+    .pagination-wrap{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 0;
+      flex-wrap: wrap;
+      border-top: 1px solid rgba(255,255,255,.08);
+      margin-top: 8px;
+    }
+    .pagination-left{
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      flex: 1 1 auto;
+    }
+    .pagination-info{
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .pagination-info strong{
+      color: var(--text);
+      font-weight: 600;
+    }
+    .rows-per-page{
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .rows-per-page select{
+      padding: 6px 10px;
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(15,26,69,.65);
+      color: var(--text);
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all .12s ease;
+    }
+    .rows-per-page select:hover{
+      border-color: rgba(6,182,212,.45);
+      background: rgba(15,26,69,.85);
+    }
+    .rows-per-page select:focus{
+      outline: none;
+      border-color: rgba(6,182,212,.65);
+      box-shadow: 0 0 0 3px rgba(6,182,212,.10);
+    }
+    .pagination-center{
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 1 auto;
+    }
+    .pagination-controls{
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pagination-btn{
+      cursor: pointer;
+      padding: 8px 12px;
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(15,26,69,.65);
+      color: var(--text);
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      transition: all .12s ease;
+      user-select: none;
+    }
+    .pagination-btn:hover:not(:disabled){
+      border-color: rgba(6,182,212,.45);
+      background: rgba(15,26,69,.85);
+      transform: translateY(-1px);
+    }
+    .pagination-btn:active:not(:disabled){
+      transform: translateY(0);
+    }
+    .pagination-btn:disabled{
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    .pagination-btn.active{
+      border-color: rgba(6,182,212,.55);
+      background: rgba(6,182,212,.25);
+      color: rgba(124,58,237,.95);
+      font-weight: 600;
+      box-shadow: 0 0 0 2px rgba(6,182,212,.10);
+    }
+    .page-numbers{
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .jump-to-page{
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: 8px;
+      padding-left: 8px;
+      border-left: 1px solid rgba(255,255,255,.08);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .jump-to-page input{
+      width: 45px;
+      padding: 6px 8px;
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(15,26,69,.65);
+      color: var(--text);
+      border-radius: 6px;
+      font-size: 12px;
+      text-align: center;
+      transition: all .12s ease;
+    }
+    .jump-to-page input:hover{
+      border-color: rgba(6,182,212,.45);
+    }
+    .jump-to-page input:focus{
+      outline: none;
+      border-color: rgba(6,182,212,.65);
+      box-shadow: 0 0 0 3px rgba(6,182,212,.10);
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="logo"></div>
+        <div>
+          <h1>POSM Deployment Tracker — Analytics</h1>
+          <div class="sub"> </div>
+        </div>
+      </div>
+      <div class="actions">
+        <div class="pill" id="lastRefresh">Last refresh: —</div>
+        <button class="btn primary" id="btnExport">Export CSV</button>
+        <button class="btn warn" id="btnReset">Reset Filters</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="grid">
+      <!-- LEFT: Filters -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Filters</h2>
+            <p class="card-sub"></p>
+          </div>
+          <span class="badge"><span class="dot c"></span><span class="tiny">Live</span></span>
+        </div>
+        <div class="card-body">
+          <div class="filters">
+            <div class="field">
+              <label for="q">Search outlet / city / phone</label>
+              <input id="q" type="text" placeholder="e.g., Ikeja, Adebayo Stores, +234..."/>
+            </div>
+
+            <div class="row2">
+              <div class="field">
+                <label for="region">Region</label>
+                <select id="region"></select>
+              </div>
+              <div class="field">
+                <label for="state">State</label>
+                <select id="state"></select>
+              </div>
+            </div>
+
+            <div class="row2">
+              <div class="field">
+                <label for="city">City</label>
+                <select id="city"></select>
+              </div>
+              <div class="field">
+                <label for="enumerator">Enumerator</label>
+                <select id="enumerator"></select>
+              </div>
+            </div>
+
+            <div class="row2">
+              <div class="field">
+                <label for="assetType">Asset type</label>
+                <select id="assetType"></select>
+              </div>
+              <div class="field">
+                <label for="qa">QA status</label>
+                <select id="qa"></select>
+              </div>
+            </div>
+
+            <div class="row2">
+              <div class="field">
+                <label for="startDate">Visit date from</label>
+                <input id="startDate" type="date"/>
+              </div>
+              <div class="field">
+                <label for="endDate">Visit date to</label>
+                <input id="endDate" type="date"/>
+              </div>
+            </div>
+
+            <div class="row2">
+              <button class="btn primary" id="btnApply">Apply</button>
+              <button class="btn" id="btnRandomize">Load demo form data</button>
+            </div>
+
+            <!--<div class="note">
+              <div><strong>Wiring to Form Responses (Google Sheets):</strong></div>
+              <div>
+                Export responses to Google Sheets, then either:
+                <ol style="margin:8px 0 0 18px; padding:0; color: var(--muted);">
+                  <li>Download as CSV and parse it in <code>loadData()</code>, or</li>
+                  <li>Expose a JSON endpoint (Apps Script / backend) and replace <code>generateDemoData()</code> with <code>fetch()</code>.</li>
+                </ol>
+              </div>
+            </div>-->
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: Main -->
+      <div class="main">
+        <!-- KPIs -->
+        <div class="kpi-row">
+          <div class="kpi">
+            <div class="label"><span class="dot c"></span>Total submissions</div>
+            <div class="value" id="kpiTotal">—</div>
+            <div class="delta">Form responses currently in view</div>
+          </div>
+          <div class="kpi">
+            <div class="label"><span class="dot g"></span>Valid (photo + geo)</div>
+            <div class="value" id="kpiValid">—</div>
+            <div class="delta">Passes minimum verification checks</div>
+          </div>
+          <div class="kpi">
+            <div class="label"><span class="dot a"></span>Total quantity</div>
+            <div class="value" id="kpiQty">—</div>
+            <div class="delta">Sum of “Quantity of Assets deployed”</div>
+          </div>
+          <div class="kpi">
+            <div class="label"><span class="dot r"></span>Issues</div>
+            <div class="value" id="kpiIssues">—</div>
+            <div class="delta">Missing photo, missing geo, or invalid qty</div>
+          </div>
+        </div>
+
+        <!-- Charts -->
+        <div class="charts">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Quantity by asset type</h2>
+                <p class="card-sub">From “Asset type” + “Quantity of Assets deployed”.</p>
+              </div>
+              <span class="badge"><span class="dot p"></span><span>Distribution</span></span>
+            </div>
+            <div class="card-body">
+              <div class="chart-wrap"><canvas id="chartAssets"></canvas></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">QA checks</h2>
+                <p class="card-sub">Valid vs issues (photo + geo + qty).</p>
+              </div>
+              <span class="badge"><span class="dot o"></span><span>Verification</span></span>
+            </div>
+            <div class="card-body">
+              <div class="chart-wrap"><canvas id="chartQA"></canvas></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Visits over time</h2>
+                <p class="card-sub">Count of visits per day.</p>
+              </div>
+              <span class="badge"><span class="dot c"></span><span>Timeline</span></span>
+            </div>
+            <div class="card-body">
+              <div class="chart-wrap"><canvas id="chartTime"></canvas></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Top states by quantity</h2>
+                <p class="card-sub">Total deployed quantity (top 10).</p>
+              </div>
+              <span class="badge"><span class="dot g"></span><span>Geo</span></span>
+            </div>
+            <div class="card-body">
+              <div class="chart-wrap"><canvas id="chartState"></canvas></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Map -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Map view</h2>
+              <p class="card-sub">Markers are visits; click for outlet + photo + GPS.</p>
+            </div>
+            <div class="map-toolbar">
+              <button class="toggle active" id="tMarkers">Markers</button>
+              <button class="toggle" id="tCluster">Cluster</button>
+              <button class="toggle" id="tFit">Fit to filtered</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="map"></div>
+            <div class="note">
+              Your form includes a <strong>Map</strong> section and photo upload, so the dashboard flags records missing geo/photo. (You can tighten the rules if needed.)
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Table Grid (Separate from main grid) -->
+  <div class="table-grid">
+    <div class="card card-full-width">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Records</h2>
+              <p class="card-sub">Enumerator • outlet • owner • asset • visit date/time • photo evidence • GPS.</p>
+            </div>
+            <span class="badge"><span class="dot c"></span><span id="tblCount">0</span><span class="tiny">rows</span></span>
+          </div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Visit date/time</th>
+                    <th>Enumerator</th>
+                    <th>Region</th>
+                    <th>State</th>
+                    <th>City</th>
+                    <th>Outlet</th>
+                    <th>Owner</th>
+                    <th>Phone</th>
+                    <th>Asset type</th>
+                    <th>Qty</th>
+                    <th>QA</th>
+                    <th>GPS</th>
+                    <th>Photos</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody"></tbody>
+              </table>
+            </div>
+            <!-- Pagination Controls -->
+            <div class="pagination-wrap">
+              <div class="pagination-left">
+                <div class="pagination-info">
+                  Showing <strong><span id="paginationStart">0</span>–<span id="paginationEnd">0</span></strong> of <strong><span id="paginationTotal">0</span></strong> records
+                </div>
+                <div class="rows-per-page">
+                  <label for="rowsPerPageSelect">Rows per page:</label>
+                  <select id="rowsPerPageSelect" onchange="changeRowsPerPage(this.value)">
+                    <option value="10" selected>10</option>
+                    <option value="15">15</option>
+                    <option value="25">25</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                  </select>
+                </div>
+              </div>
+              <div class="pagination-center">
+                <div class="pagination-controls">
+                  <button class="pagination-btn" id="prevBtn" onclick="previousPage()" title="Previous page (Ctrl+←)">← Previous</button>
+                  <div class="page-numbers" id="pageNumbers"></div>
+                  <button class="pagination-btn" id="nextBtn" onclick="nextPage()" title="Next page (Ctrl+→)">Next →</button>
+                </div>
+                <div class="jump-to-page">
+                  <label for="jumpInput">Go to:</label>
+                  <input type="number" id="jumpInput" min="1" placeholder="Page" onkeypress="handleJumpKeypress(event)" title="Press Enter to jump">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+  </div>
+
+  <!-- Footer note -->
+  <div class="wrap">
+    <div class="note">
+          <strong>&copy;2026. POSM Deployment Tracker. All rights Reserved.</strong>
+        </div>
+  </div>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- Leaflet + MarkerCluster -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+  <script>
+    /********************************************************
+     * Data model (aligned to your Google Form)
+     * ------------------------------------------------------
+     * enumeratorName, region, state, city, outletName,
+     * ownerName, ownerPhone, assetType, quantity,
+     * visitDate (YYYY-MM-DD), visitTime (HH:MM AM/PM),
+     * photos (array of URLs), lat/lng + gpsLink
+     ********************************************************/
+
+    const assetCatalog = ["Poster", "Sticker", "Rack Header", "Shelf Talker", "Danglers"];
+    const regions = ["North Central","North East","North West","South East","South South","South West"];
+    const teamsOrEnumerators = ["Ola", "Aisha", "Tunde", "Chinedu", "Bola", "Fatima", "Uche", "Ibrahim"];
+    const qaCatalog = ["All", "Valid", "Issues: Missing Photo", "Issues: Missing Geo", "Issues: Invalid Qty"];
+
+    // Small demo geo list
+    const demoPlaces = [
+      { region:"South West", state:"Lagos", city:"Ikeja", lat:6.601, lng:3.351 },
+      { region:"South West", state:"Lagos", city:"Surulere", lat:6.499, lng:3.353 },
+      { region:"South West", state:"Oyo", city:"Ibadan", lat:7.377, lng:3.947 },
+      { region:"South East", state:"Anambra", city:"Awka", lat:6.206, lng:7.074 },
+      { region:"South East", state:"Enugu", city:"Enugu", lat:6.459, lng:7.548 },
+      { region:"South South", state:"Rivers", city:"Port Harcourt", lat:4.815, lng:7.049 },
+      { region:"South South", state:"Edo", city:"Benin City", lat:6.339, lng:5.626 },
+      { region:"North Central", state:"FCT", city:"Abuja Municipal", lat:9.056, lng:7.498 },
+      { region:"North Central", state:"Kwara", city:"Ilorin", lat:8.496, lng:4.542 },
+      { region:"North West", state:"Kano", city:"Kano", lat:12.002, lng:8.592 },
+      { region:"North West", state:"Kaduna", city:"Kaduna", lat:10.517, lng:7.438 },
+      { region:"North East", state:"Borno", city:"Maiduguri", lat:11.846, lng:13.157 },
+      { region:"North East", state:"Adamawa", city:"Yola", lat:9.208, lng:12.481 },
+    ];
+
+    let allData = [];
+    let filtered = [];
+
+    function randInt(min, max){ return Math.floor(Math.random()*(max-min+1))+min; }
+    function pick(arr){ return arr[randInt(0, arr.length-1)]; }
+
+    function generateDemoData(n=220){
+      const data = [];
+      const start = new Date("2026-01-01T08:00:00");
+      for(let i=0; i<n; i++){
+        const p = pick(demoPlaces);
+        const asset = pick(assetCatalog);
+        const dt = new Date(start.getTime() + randInt(0, 20)*24*3600*1000 + randInt(0, 10)*3600*1000 + randInt(0,59)*60*1000);
+        const visitDate = dt.toISOString().slice(0,10);
+        const hour12 = ((dt.getHours()+11)%12)+1;
+        const ampm = dt.getHours() >= 12 ? "PM" : "AM";
+        const minute = String(dt.getMinutes()).padStart(2,"0");
+        const visitTime = `${hour12}:${minute} ${ampm}`;
+
+        const qty = randInt(1, 120);
+        const willHaveGeo = Math.random() > 0.06;
+        const willHavePhoto = Math.random() > 0.08;
+        const photos = willHavePhoto ? Array.from({length: randInt(1, 3)}, () => `https://picsum.photos/seed/posm${randInt(1,999)}/900/650`) : [];
+
+        const lat = willHaveGeo ? p.lat + (Math.random()-.5)*0.02 : null;
+        const lng = willHaveGeo ? p.lng + (Math.random()-.5)*0.02 : null;
+
+        data.push({
+          id: "F" + String(i+1).padStart(5,"0"),
+          enumeratorName: pick(teamsOrEnumerators),
+          region: p.region,
+          state: p.state,
+          city: p.city,
+          outletName: ["Prime Mart", "Adebayo Stores", "City Supermarket", "Corner Shop", "EasyBuy", "Mega Value"][randInt(0,5)] + " #" + randInt(1, 200),
+          ownerName: ["Chinedu", "Aisha", "Tunde", "Bola", "Uche", "Fatima"][randInt(0,5)] + " " + ["Okafor","Bello","Adeyemi","Okonkwo","Ibrahim","Eze"][randInt(0,5)],
+          ownerPhone: "+234" + randInt(7000000000, 9099999999),
+          assetType: asset,
+          quantity: qty,
+          visitDate,
+          visitTime,
+          photos,
+          lat,
+          lng,
+          gpsLink: (lat && lng) ? `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}` : ""
+        });
+      }
+      return data;
+    }
+
+    /***********************
+     * UI helpers
+     ***********************/
+    const $ = (id) => document.getElementById(id);
+    function unique(values){ return [...new Set(values)].filter(Boolean).sort((a,b)=> String(a).localeCompare(String(b))); }
+
+    function setOptions(selectEl, values, includeAll=true, allLabel="All"){
+      selectEl.innerHTML = "";
+      if(includeAll){
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = allLabel;
+        selectEl.appendChild(opt);
+      }
+      values.forEach(v => {
+        const opt = document.createElement("option");
+        opt.value = v;
+        opt.textContent = v;
+        selectEl.appendChild(opt);
+      });
+    }
+
+    function qaStatus(r){
+      const qtyOk = Number.isFinite(Number(r.quantity)) && Number(r.quantity) > 0;
+      const photoOk = Array.isArray(r.photos) && r.photos.length > 0;
+      const geoOk = typeof r.lat === "number" && typeof r.lng === "number";
+      if(photoOk && geoOk && qtyOk) return "Valid";
+      if(!photoOk) return "Issues: Missing Photo";
+      if(!geoOk) return "Issues: Missing Geo";
+      if(!qtyOk) return "Issues: Invalid Qty";
+      return "Issues";
+    }
+
+    function qaBadge(q){
+      if(q === "Valid") return `<span class="badge b-ok"><span class="dot g"></span>Valid</span>`;
+      if(q.includes("Missing Photo")) return `<span class="badge b-issue"><span class="dot r"></span>Missing photo</span>`;
+      if(q.includes("Missing Geo")) return `<span class="badge b-issue"><span class="dot r"></span>Missing geo</span>`;
+      if(q.includes("Invalid Qty")) return `<span class="badge b-warn"><span class="dot o"></span>Invalid qty</span>`;
+      return `<span class="badge b-warn"><span class="dot o"></span>Needs review</span>`;
+    }
+
+    function toCSV(rows){
+      const cols = [
+        "id","visitDate","visitTime","enumeratorName","region","state","city","outletName",
+        "ownerName","ownerPhone","assetType","quantity","lat","lng","gpsLink","photos"
+      ];
+      const esc = (v) => {
+        const s = (v ?? "").toString().replaceAll('"','""');
+        return `"${s}"`;
+      };
+      const head = cols.map(esc).join(",");
+      const body = rows.map(r => cols.map(c=>esc(c==="photos" ? (r.photos||[]).join("|") : r[c])).join(",")).join("\n");
+      return head + "\n" + body;
+    }
+
+    function download(filename, text){
+      const blob = new Blob([text], {type:"text/csv;charset=utf-8;"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    /***********************
+     * Charts
+     ***********************/
+    let chartAssets, chartQA, chartTime, chartState;
+    function destroyIf(c){ if(c){ c.destroy(); } }
+
+    function renderCharts(rows){
+      // Quantity by asset
+      const byAsset = {};
+      rows.forEach(r => byAsset[r.assetType] = (byAsset[r.assetType] || 0) + (Number(r.quantity)||0));
+
+      // QA breakdown
+      const byQA = {};
+      rows.forEach(r => {
+        const q = qaStatus(r);
+        byQA[q] = (byQA[q]||0) + 1;
+      });
+
+      // Visits over time
+      const byDay = {};
+      rows.forEach(r => {
+        const k = r.visitDate;
+        byDay[k] = (byDay[k]||0) + 1;
+      });
+      const days = Object.keys(byDay).sort();
+      const dayCounts = days.map(d=>byDay[d]);
+
+      // State qty top 10
+      const byState = {};
+      rows.forEach(r => byState[r.state] = (byState[r.state]||0) + (Number(r.quantity)||0));
+      const states = Object.keys(byState).sort((a,b)=>byState[b]-byState[a]).slice(0,10);
+      const stateVals = states.map(s=>byState[s]);
+
+      destroyIf(chartAssets); destroyIf(chartQA); destroyIf(chartTime); destroyIf(chartState);
+
+      chartAssets = new Chart($("chartAssets"), {
+        type: "bar",
+        data: { labels: Object.keys(byAsset), datasets: [{ label:"Total quantity", data: Object.values(byAsset) }] },
+        options: {
+          responsive:true,
+          plugins:{ legend:{ labels:{ color:"#EAF0FF" } } },
+          scales:{
+            x:{ ticks:{ color:"#A9B4DA" }, grid:{ color:"rgba(255,255,255,.08)" } },
+            y:{ ticks:{ color:"#A9B4DA" }, grid:{ color:"rgba(255,255,255,.08)" } }
+          }
+        }
+      });
+
+      chartQA = new Chart($("chartQA"), {
+        type: "doughnut",
+        data: { labels: Object.keys(byQA), datasets: [{ label:"Count", data: Object.values(byQA) }] },
+        options: { responsive:true, plugins:{ legend:{ labels:{ color:"#EAF0FF" } } } }
+      });
+
+      chartTime = new Chart($("chartTime"), {
+        type: "line",
+        data: { labels: days, datasets: [{ label:"Visits/day", data: dayCounts, tension:.25, fill:false }] },
+        options: {
+          responsive:true,
+          plugins:{ legend:{ labels:{ color:"#EAF0FF" } } },
+          scales:{
+            x:{ ticks:{ color:"#A9B4DA" }, grid:{ color:"rgba(255,255,255,.08)" } },
+            y:{ ticks:{ color:"#A9B4DA" }, grid:{ color:"rgba(255,255,255,.08)" } }
+          }
+        }
+      });
+
+      chartState = new Chart($("chartState"), {
+        type: "bar",
+        data: { labels: states, datasets: [{ label:"Total quantity", data: stateVals }] },
+        options: {
+          responsive:true,
+          plugins:{ legend:{ labels:{ color:"#EAF0FF" } } },
+          scales:{
+            x:{ ticks:{ color:"#A9B4DA" }, grid:{ color:"rgba(255,255,255,.08)" } },
+            y:{ ticks:{ color:"#A9B4DA" }, grid:{ color:"rgba(255,255,255,.08)" } }
+          }
+        }
+      });
+    }
+
+    /***********************
+     * Map
+     ***********************/
+    let map, markerLayer, clusterLayer;
+    let mapMode = "markers";
+
+    function initMap(){
+      map = L.map("map", { zoomControl:true }).setView([9.0820, 8.6753], 5);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+
+      markerLayer = L.layerGroup().addTo(map);
+      clusterLayer = L.markerClusterGroup();
+    }
+
+    function markerStyle(qa){
+      const base = { radius: 7, weight: 1, opacity: 1, fillOpacity: 0.75 };
+      if(qa === "Valid") return {...base, fillColor:"#22C55E", color:"#22C55E"};
+      if(qa.includes("Missing Photo")) return {...base, fillColor:"#E11D48", color:"#E11D48"};
+      if(qa.includes("Missing Geo")) return {...base, fillColor:"#E11D48", color:"#E11D48"};
+      if(qa.includes("Invalid Qty")) return {...base, fillColor:"#F97316", color:"#F97316"};
+      return {...base, fillColor:"#06B6D4", color:"#06B6D4"};
+    }
+
+    function popupHTML(r){
+      const q = qaStatus(r);
+      const gps = r.gpsLink ? `<a href="${r.gpsLink}" target="_blank" rel="noreferrer">Open map</a>` : `<span class="muted">No GPS</span>`;
+      const photo = (r.photos && r.photos.length) ? `<a href="${r.photos[0]}" target="_blank" rel="noreferrer">Open photo</a> <span class="muted">(+${Math.max(0,r.photos.length-1)})</span>` : `<span class="muted">No photo</span>`;
+      return `
+        <div style="min-width:220px">
+          <div style="font-weight:700; margin-bottom:4px">${r.outletName}</div>
+          <div style="font-size:12px; opacity:.9">${r.city}, ${r.state}</div>
+          <div style="margin-top:8px; font-size:12px"><strong>Enumerator:</strong> ${r.enumeratorName}</div>
+          <div style="font-size:12px"><strong>Owner:</strong> ${r.ownerName} • ${r.ownerPhone}</div>
+          <div style="font-size:12px"><strong>Asset:</strong> ${r.assetType} • <strong>Qty:</strong> ${r.quantity}</div>
+          <div style="font-size:12px"><strong>Visit:</strong> ${r.visitDate} • ${r.visitTime}</div>
+          <div style="font-size:12px; margin-top:6px"><strong>QA:</strong> ${q}</div>
+          <div style="margin-top:8px; display:flex; gap:10px; font-size:12px">${gps} • ${photo}</div>
+        </div>
+      `;
+    }
+
+    function renderMap(rows){
+      markerLayer.clearLayers();
+      clusterLayer.clearLayers();
+      const pts = [];
+
+      rows.forEach(r => {
+        if(typeof r.lat !== "number" || typeof r.lng !== "number") return;
+        pts.push([r.lat, r.lng]);
+
+        const q = qaStatus(r);
+        const cm = L.circleMarker([r.lat, r.lng], markerStyle(q)).bindPopup(popupHTML(r));
+        const m = L.marker([r.lat, r.lng]).bindPopup(popupHTML(r));
+        markerLayer.addLayer(cm);
+        clusterLayer.addLayer(m);
+      });
+
+      if(mapMode === "cluster"){
+        if(map.hasLayer(markerLayer)) map.removeLayer(markerLayer);
+        if(!map.hasLayer(clusterLayer)) map.addLayer(clusterLayer);
+      }else{
+        if(map.hasLayer(clusterLayer)) map.removeLayer(clusterLayer);
+        if(!map.hasLayer(markerLayer)) map.addLayer(markerLayer);
+      }
+
+      if(pts.length){
+        map.fitBounds(L.latLngBounds(pts).pad(0.12), { animate:true, duration: .4 });
+      }
+    }
+
+    /***********************
+     * Table + KPIs
+     ***********************/
+    function renderKPIs(rows){
+      const total = rows.length;
+      const valid = rows.filter(r=>qaStatus(r)==="Valid").length;
+      const qty = rows.reduce((sum,r)=> sum + (Number(r.quantity)||0), 0);
+      const issues = total - valid;
+
+      $("kpiTotal").textContent = total.toLocaleString();
+      $("kpiValid").textContent = valid.toLocaleString();
+      $("kpiQty").textContent = qty.toLocaleString();
+      $("kpiIssues").textContent = issues.toLocaleString();
+    }
+
+    let currentPage = 1;
+    let rowsPerPage = 10;
+    let paginatedData = [];
+
+    function renderTable(rows){
+      const sorted = rows
+        .slice()
+        .sort((a,b)=> (b.visitDate+b.visitTime).localeCompare(a.visitDate+a.visitTime));
+      
+      paginatedData = sorted;
+      currentPage = 1;
+      renderPage();
+
+      $("tblCount").textContent = rows.length.toLocaleString();
+    }
+
+    function renderPage(){
+      const tbody = $("tbody");
+      const startIdx = (currentPage - 1) * rowsPerPage;
+      const endIdx = startIdx + rowsPerPage;
+      const pageRows = paginatedData.slice(startIdx, endIdx);
+      const totalRows = paginatedData.length;
+      const totalPages = Math.ceil(totalRows / rowsPerPage);
+
+      // Clear table
+      tbody.innerHTML = "";
+
+      if (pageRows.length === 0) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td colspan="13" class="table-empty"><strong>No records found</strong><br>Try adjusting your filters or search criteria</td>`;
+        tbody.appendChild(tr);
+      } else {
+        pageRows.forEach(r => {
+          const q = qaStatus(r);
+          const gps = r.gpsLink ? `<a href="${r.gpsLink}" target="_blank" rel="noreferrer" title="Open map">🌐</a>` : `<span class="muted">—</span>`;
+          const photos = (r.photos && r.photos.length)
+            ? `<a href="${r.photos[0]}" target="_blank" rel="noreferrer">photo</a> <span class="muted">(+${Math.max(0,r.photos.length-1)})</span>`
+            : `<span class="muted">—</span>`;
+
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${r.visitDate} • ${r.visitTime}</td>
+            <td>${r.enumeratorName}</td>
+            <td>${r.region}</td>
+            <td>${r.state}</td>
+            <td>${r.city}</td>
+            <td style="font-weight:700">${r.outletName}</td>
+            <td>${r.ownerName}</td>
+            <td>${r.ownerPhone}</td>
+            <td>${r.assetType}</td>
+            <td>${r.quantity}</td>
+            <td>${qaBadge(q)}</td>
+            <td>${gps}</td>
+            <td>${photos}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      // Update pagination info
+      $("paginationStart").textContent = totalRows > 0 ? startIdx + 1 : 0;
+      $("paginationEnd").textContent = Math.min(endIdx, totalRows);
+      $("paginationTotal").textContent = totalRows.toLocaleString();
+
+      // Update jump input
+      const jumpInput = $("jumpInput");
+      jumpInput.max = Math.max(1, totalPages);
+      jumpInput.value = "";
+
+      // Update pagination buttons
+      $("prevBtn").disabled = currentPage <= 1;
+      $("nextBtn").disabled = currentPage >= totalPages || totalPages === 0;
+
+      // Render page numbers
+      const pageNumbersContainer = $("pageNumbers");
+      pageNumbersContainer.innerHTML = "";
+      const maxButtons = 7;
+      let start = Math.max(1, currentPage - Math.floor(maxButtons / 2));
+      let end = Math.min(totalPages, start + maxButtons - 1);
+      if (end - start + 1 < maxButtons) {
+        start = Math.max(1, end - maxButtons + 1);
+      }
+
+      if (start > 1) {
+        const btn = document.createElement("button");
+        btn.className = "pagination-btn";
+        btn.textContent = "1";
+        btn.onclick = () => goToPage(1);
+        pageNumbersContainer.appendChild(btn);
+        if (start > 2) {
+          const dots = document.createElement("span");
+          dots.className = "pagination-info";
+          dots.textContent = "...";
+          pageNumbersContainer.appendChild(dots);
+        }
+      }
+
+      for (let i = start; i <= end; i++) {
+        const btn = document.createElement("button");
+        btn.className = "pagination-btn" + (i === currentPage ? " active" : "");
+        btn.textContent = i;
+        btn.onclick = () => goToPage(i);
+        pageNumbersContainer.appendChild(btn);
+      }
+
+      if (end < totalPages) {
+        if (end < totalPages - 1) {
+          const dots = document.createElement("span");
+          dots.className = "pagination-info";
+          dots.textContent = "...";
+          pageNumbersContainer.appendChild(dots);
+        }
+        const btn = document.createElement("button");
+        btn.className = "pagination-btn";
+        btn.textContent = totalPages;
+        btn.onclick = () => goToPage(totalPages);
+        pageNumbersContainer.appendChild(btn);
+      }
+    }
+
+    function goToPage(page){
+      currentPage = page;
+      renderPage();
+      // Smooth scroll to table
+      const tableSection = document.querySelector('[class*="card"]');
+      if (tableSection) {
+        tableSection.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    function previousPage(){
+      if(currentPage > 1) {
+        currentPage--;
+        renderPage();
+        scrollToTable();
+      }
+    }
+
+    function nextPage(){
+      const totalPages = Math.ceil(paginatedData.length / rowsPerPage);
+      if(currentPage < totalPages) {
+        currentPage++;
+        renderPage();
+        scrollToTable();
+      }
+    }
+
+    function changeRowsPerPage(value) {
+      rowsPerPage = parseInt(value);
+      currentPage = 1;
+      renderPage();
+    }
+
+    function handleJumpKeypress(event) {
+      if (event.key === "Enter") {
+        const page = parseInt($("jumpInput").value);
+        const totalPages = Math.ceil(paginatedData.length / rowsPerPage);
+        if (page >= 1 && page <= totalPages) {
+          goToPage(page);
+        } else {
+          alert(`Please enter a page number between 1 and ${totalPages}`);
+        }
+      }
+    }
+
+    function scrollToTable() {
+      const tableCard = document.querySelector(".card:has(#tbody)");
+      if (tableCard) {
+        tableCard.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    // Keyboard navigation
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        const totalPages = Math.ceil(paginatedData.length / rowsPerPage);
+        if (e.key === "ArrowLeft" && currentPage > 1) {
+          previousPage();
+          e.preventDefault();
+        } else if (e.key === "ArrowRight" && currentPage < totalPages) {
+          nextPage();
+          e.preventDefault();
+        }
+      }
+    });
+
+    /***********************
+     * Filtering
+     ***********************/
+    function updateDependentFilters(){
+      const region = $("region").value;
+      const state = $("state").value;
+
+      const d1 = region ? allData.filter(r=>r.region===region) : allData;
+      setOptions($("state"), unique(d1.map(r=>r.state)), true, "All states");
+
+      const d2 = (region && state) ? allData.filter(r=>r.region===region && r.state===state)
+               : (state ? allData.filter(r=>r.state===state) : d1);
+      setOptions($("city"), unique(d2.map(r=>r.city)), true, "All cities");
+    }
+
+    function applyFilters(){
+      const q = $("q").value.trim().toLowerCase();
+      const region = $("region").value;
+      const state = $("state").value;
+      const city = $("city").value;
+      const enumerator = $("enumerator").value;
+      const assetType = $("assetType").value;
+      const qa = $("qa").value;
+
+      const startDate = $("startDate").value || null;
+      const endDate = $("endDate").value || null;
+
+      filtered = allData.filter(r => {
+        if(region && r.region !== region) return false;
+        if(state && r.state !== state) return false;
+        if(city && r.city !== city) return false;
+        if(enumerator && r.enumeratorName !== enumerator) return false;
+        if(assetType && r.assetType !== assetType) return false;
+
+        const qas = qaStatus(r);
+        if(qa){
+          if(qa === "Valid" && qas !== "Valid") return false;
+          if(qa.startsWith("Issues") && qas !== qa) return false;
+        }
+
+        if(startDate && r.visitDate < startDate) return false;
+        if(endDate && r.visitDate > endDate) return false;
+
+        if(q){
+          const hay = (r.outletName + " " + r.city + " " + r.state + " " + r.ownerPhone).toLowerCase();
+          if(!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      renderKPIs(filtered);
+      renderCharts(filtered);
+      renderMap(filtered);
+      renderTable(filtered);
+
+      $("lastRefresh").textContent = "Last refresh: " + new Date().toLocaleString();
+    }
+
+    function resetFilters(){
+      $("q").value = "";
+      $("region").value = "";
+      updateDependentFilters();
+      $("state").value = "";
+      $("city").value = "";
+      $("enumerator").value = "";
+      $("assetType").value = "";
+      $("qa").value = "";
+      $("startDate").value = "";
+      $("endDate").value = "";
+      applyFilters();
+    }
+
+    function initUI(){
+      setOptions($("region"), unique(allData.map(r=>r.region)), true, "All regions");
+      setOptions($("state"), unique(allData.map(r=>r.state)), true, "All states");
+      setOptions($("city"), unique(allData.map(r=>r.city)), true, "All cities");
+      setOptions($("enumerator"), unique(allData.map(r=>r.enumeratorName)), true, "All enumerators");
+      setOptions($("assetType"), unique(allData.map(r=>r.assetType)), true, "All asset types");
+      setOptions($("qa"), qaCatalog.slice(1), true, "All QA statuses"); // omit "All" as option list (we add our own)
+
+      updateDependentFilters();
+    }
+
+    /***********************
+     * Events + Boot
+     ***********************/
+    function wireEvents(){
+      $("btnApply").addEventListener("click", applyFilters);
+      $("btnReset").addEventListener("click", resetFilters);
+      $("btnRandomize").addEventListener("click", () => { allData = generateDemoData(260); initUI(); applyFilters(); });
+
+      $("region").addEventListener("change", () => { updateDependentFilters(); applyFilters(); });
+      $("state").addEventListener("change", () => { updateDependentFilters(); applyFilters(); });
+
+      ["city","enumerator","assetType","qa","startDate","endDate"].forEach(id => $(id).addEventListener("change", applyFilters));
+
+      $("q").addEventListener("input", () => {
+        clearTimeout(window.__t);
+        window.__t = setTimeout(applyFilters, 200);
+      });
+
+      $("btnExport").addEventListener("click", () => download("posm_form_filtered.csv", toCSV(filtered)));
+
+      $("tMarkers").addEventListener("click", () => {
+        mapMode = "markers";
+        $("tMarkers").classList.add("active"); $("tCluster").classList.remove("active");
+        renderMap(filtered);
+      });
+      $("tCluster").addEventListener("click", () => {
+        mapMode = "cluster";
+        $("tCluster").classList.add("active"); $("tMarkers").classList.remove("active");
+        renderMap(filtered);
+      });
+      $("tFit").addEventListener("click", () => {
+        const pts = filtered.filter(r=>typeof r.lat==="number" && typeof r.lng==="number").map(r=>[r.lat,r.lng]);
+        if(pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.12));
+      });
+    }
+
+    function loadData(){
+      // Replace with real fetch from Sheets/Backend when ready:
+      // fetch("YOUR_ENDPOINT").then(r=>r.json()).then(rows => { allData = rows; initUI(); applyFilters(); });
+      allData = generateDemoData(220);
+      initUI();
+      applyFilters();
+    }
+
+    (function boot(){
+      initMap();
+      wireEvents();
+      loadData();
+    })();
+  </script>
+</body>
+</html>
